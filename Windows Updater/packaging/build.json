@@ -1,0 +1,34 @@
+{
+  "name": "windows-updater",
+  "app": "Windows Updater",
+  "version": "1.2.0",
+  "release": 1,
+  "summary": "One update run: winget, choco, Windows updates",
+  "description": [
+    "One complete Windows update run: winget upgrade --all, choco upgrade all,",
+    "Windows updates (essential + optional), Microsoft Store scan, Chocolatey install.",
+    "45 language tables, editable steps script, manual download watch list, autostart."
+  ],
+  "homepage": "https://github.com/opencode-ai/windows-updater",
+  "license": "CC0-1.0",
+  "maintainer": "Open Code (AI) with @FriendlyHacker <noreply@localhost>",
+  "targets": [
+    "exe"
+  ],
+  "outputs": {
+    "exe_app": "Windows Updater.exe",
+    "exe_setup": "Windows_Updater_Install.exe"
+  },
+  "windows": {
+    "source": "windows/app",
+    "entry": "WindowsUpdater.ps1",
+    "setup_source": "windows/setup",
+    "setup_entry": "setup.ps1"
+  },
+  "signing": {
+    "cert": "packaging/certs/windows-updater.crt",
+    "key": "packaging/certs/windows-updater.key",
+    "name": "Windows Updater",
+    "url": "https://opencode.ai"
+  }
+}

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<!-- Made with Open Code (AI) for the world -->
+<!-- ============================================================================
+     Windows Updater - static UI preview (fully standalone)
+     All states of the program window stacked in one scroll page. The real
+     window is a native WinForms window; this preview rebuilds its look with
+     plain HTML/CSS so it can be viewed without Windows. No scripts, no
+     network, no external files.
+     ============================================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Windows Updater - UI preview</title>
+  <style>
+    :root {
+      --page-bg: #0b0e14;
+      --win-bg: #1a1f2b;
+      --titlebar: #14181f;
+      --surface: #1c2233;
+      --text: #dfe6f1;
+      --muted: #8d98ab;
+      --border: #2b3448;
+      --accent: #7c3aed;
+      --ok: #2cc05a;
+      --warn: #f5b50a;
+      --bad: #c23b3b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 2rem 1rem 3rem;
+      background: radial-gradient(circle at 50% -10%, #121623, #0b0e14 60%);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 14px; color: var(--text);
+    }
+    .page-head { max-width: 780px; margin: 0 auto 2rem; text-align: center; }
+    .page-head h1 { font-size: 1.4rem; margin: 0 0 .4rem; color: #f2f6fc; }
+    .page-head p { color: var(--muted); margin: 0; }
+    .section { max-width: 780px; margin: 0 auto 2.5rem; }
+    .section-label {
+      font-size: .78rem; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--muted); margin: 0 0 1rem;
+      border-bottom: 1px solid var(--border); padding-bottom: .5rem;
+    }
+    /* --- a mock of the native window ------------------------------------- */
+    .win {
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+      background: var(--win-bg); box-shadow: 0 18px 50px rgba(0,0,0,.5);
+    }
+    .titlebar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--titlebar); padding: .45rem .9rem;
+      font-size: .82rem; color: var(--muted);
+    }
+    .titlebar .caps { letter-spacing: .04em; }
+    .winbody { padding: .9rem 1rem 1rem; }
+    .status { margin: 0 0 .6rem; font-size: .95rem; }
+    .progress {
+      height: 20px; border-radius: 6px; overflow: hidden;
+      background: #12161f; border: 1px solid var(--border);
+    }
+    .progress > div {
+      height: 100%;
+      background: linear-gradient(180deg, #35d073, #24a352);
+    }
+    .btnrow { display: flex; flex-wrap: wrap; gap: .5rem; margin: .9rem 0 .7rem; }
+    .btn {
+      padding: .5rem .95rem; border-radius: 5px; border: 1px solid var(--border);
+      background: #252d42; color: var(--text); font-size: .9rem; font-weight: 600;
+      font-family: inherit; white-space: nowrap;
+    }
+    .btn.primary { background: #2d5aa8; border-color: #3a6cc2; }
+    .btn[disabled] { opacity: .45; }
+    .checkbox { display: flex; align-items: center; gap: .5rem; margin: .2rem 0 .8rem; }
+    .checkbox .box {
+      width: 15px; height: 15px; border: 1px solid var(--border);
+      border-radius: 3px; display: inline-block; position: relative;
+    }
+    .checkbox.on .box { background: #2d5aa8; }
+    .checkbox.on .box:after {
+      content: "\2713"; position: absolute; inset: 0; color: #fff;
+      font-size: 11px; text-align: center; line-height: 15px;
+    }
+    .toggle {
+      color: var(--accent); text-decoration: underline; cursor: default;
+      font-size: .85rem; display: inline-block; margin-bottom: .45rem;
+    }
+    .console, .report {
+      background: var(--surface); color: var(--text); border-radius: 6px;
+      border: 1px solid var(--border);
+      font-family: Consolas, "Courier New", monospace; font-size: .82rem;
+      line-height: 1.5; padding: .7rem .85rem; white-space: pre-wrap;
+      overflow-y: auto;
+    }
+    .console { height: 190px; }
+    .report { height: 165px; }
+    .report-label {
+      font-weight: 700; font-size: .85rem; margin: 0 0 .4rem; color: #f2f6fc;
+    }
+    .c-ok { color: var(--ok); }
+    .c-warn { color: var(--warn); }
+    .c-bad { color: var(--bad); }
+    .c-muted { color: var(--muted); }
+    .note { color: var(--muted); font-size: .82rem; text-align: center; margin: .9rem 0 0; }
+  </style>
+</head>
+<body>
+
+  <div class="page-head">
+    <h1>Windows Updater &ndash; UI preview</h1>
+    <p>Made with Open Code (AI) for the world &middot; static preview of the
+    native program window (winget + Chocolatey + manual downloads)</p>
+  </div>
+
+  <!-- ================================================================
+       STATE 1: idle window, ready to start
+       ================================================================ -->
+  <div class="section">
+    <p class="section-label">State 1 &middot; Ready (output collapsed)</p>
+    <div class="win">
+      <div class="titlebar"><span class="caps">Windows Updater</span><span>&mdash; &#10015;</span></div>
+      <div class="winbody">
+        <p class="status">Ready.</p>
+        <div class="progress"><div style="width:0%"></div></div>
+        <div class="btnrow">
+          <span class="btn primary">Start updates</span>
+          <span class="btn" >Cancel</span>
+          <span class="btn">Edit update steps</span>
+          <span class="btn">Check for new versions</span>
+          <span class="btn" >Download new versions</span>
+        </div>
+        <div class="checkbox"><span class="box"></span> Start with Windows (delayed after login)</div>
+        <span class="toggle">&#9656; Show command output</span>
+        <p class="report-label">FINAL REPORT</p>
+        <div class="report"><span class="c-muted">(The report of the last update run appears here.)</span></div>
+      </div>
+    </div>
+    <p class="note">Buttons are dimmed while they are unavailable; the UAC prompt
+    appears at every program start before the window opens.</p>
+  </div>
+
+  <!-- ================================================================
+       STATE 2: update running, output expanded
+       ================================================================ -->
+  <div class="section">
+    <p class="section-label">State 2 &middot; Update running (output expanded)</p>
+    <div class="win">
+      <div class="titlebar"><span class="caps">Windows Updater</span><span>&mdash; &#10015;</span></div>
+      <div class="winbody">
+        <p class="status">Current step: <strong>winget: upgrade all</strong></p>
+        <div class="progress"><div style="width:67%"></div></div>
+        <div class="btnrow">
+          <span class="btn primary" >Start updates</span>
+          <span class="btn">Cancel</span>
+          <span class="btn" >Edit update steps</span>
+          <span class="btn" >Check for new versions</span>
+          <span class="btn" >Download new versions</span>
+        </div>
+        <div class="checkbox"><span class="box"></span> Start with Windows (delayed after login)</div>
+        <span class="toggle">&#9662; Hide command output</span>
+        <div class="console">Running elevated as DESKTOP\Admin.
+<span class="c-ok">[+]</span> Administrator rights: ok
+Searching for Windows updates (this can take a few minutes)...
+Found: 3 essential, 1 optional update(s).
+Installing ESSENTIAL Windows updates...
+  + 2026-11 Kumulatives Update für Windows 11 (KB5044438)
+Downloading 3 update(s)... Installation finished (result code 2).
+<span class="c-ok">[+]</span> Windows updates (essential + optional): ok
+<span class="c-muted">[o]</span> winget: upgrade all: skipped
+<span class="c-muted">NOTE: winget is not installed - skipped.</span>
+C:\ProgramData\WindowsUpdater&gt; choco upgrade all -y --no-progress
+Chocolatey v2.3.0 - Applying upgrades...
+- 7zip.install 23.01 -&gt; 24.09
+- git.install 2.45.0 -&gt; 2.47.1
+<span class="c-bad">ERROR: ffmpeg - unable to upgrade: access denied.</span>
+<span class="c-muted">NOTE: choco: upgrade all failed (exit code 1) - continuing with the next step.</span></div>
+      </div>
+    </div>
+    <p class="note">The collapsible panel shows the raw command output; error
+    lines are red, notes are amber. Failures never stop the remaining steps.
+    When OPTIONAL Windows updates are pending, a confirmation window asks
+    whether they should be installed too.</p>
+  </div>
+
+  <p class="note">After a completed run the post-flow asks (in this order): stop &amp; update all
+  Docker containers (active ones restart afterwards) - open the self-updating programs one by
+  one - download the manually updatable watch list into the download folder - and finally
+  whether the download folder shall be opened. The pre-update notice additionally recommends
+  creating a system backup before the updates.</p>
+
+  <!-- ================================================================
+       STATE 3: final report
+       ================================================================ -->
+  <div class="section">
+    <p class="section-label">State 3 &middot; Final report (with ignored errors)</p>
+    <div class="win">
+      <div class="titlebar"><span class="caps">Windows Updater</span><span>&mdash; &#10015;</span></div>
+      <div class="winbody">
+        <p class="status">Ready.</p>
+        <div class="progress"><div style="width:100%"></div></div>
+        <div class="btnrow">
+          <span class="btn primary">Start updates</span>
+          <span class="btn">Cancel</span>
+          <span class="btn">Edit update steps</span>
+          <span class="btn">Check for new versions</span>
+          <span class="btn" >Download new versions</span>
+        </div>
+        <div class="checkbox"><span class="box"></span> Start with Windows (delayed after login)</div>
+        <span class="toggle">&#9656; Show command output</span>
+        <p class="report-label">FINAL REPORT</p>
+        <div class="report"><span class="c-ok">[+]</span> Administrator rights: ok
+<span class="c-ok">[+]</span> Windows updates (essential + optional): ok
+<span class="c-muted">[o]</span> winget: upgrade all: skipped
+<span class="c-bad">[-]</span> choco: upgrade all: failed
+
+Summary: 1 ok, 1 failed, 1 skipped, 1 info.
+<span class="c-bad">Ignored problems:</span>
+    choco: upgrade all failed (exit code 1) - continuing with the next step.
+<span class="c-muted">"info" = nothing to do - neither success nor error (winget found no update here).</span>
+<span class="c-muted">Report saved to: %ProgramData%\WindowsUpdater\last-report.txt</span>
+<span class="c-ok">It is recommended to restart the system now so every update takes full effect.</span>
+<span class="c-muted">Only the updates you defined were applied. It is your responsibility to check that no software was forgotten; software with its own updater or manual updates must be updated by you (see the corresponding tabs).</span></div>
+      </div>
+    </div>
+    <p class="note">The report lists every step, the summary and all ignored
+    problems; it is also written to last-report.txt.</p>
+  </div>
+
+  <!-- ================================================================
+       STATE 4: new versions notification
+       ================================================================ -->
+  <div class="section">
+    <p class="section-label">State 4 &middot; New versions available (collected)</p>
+    <div class="win">
+      <div class="titlebar"><span class="caps">Windows Updater</span><span>&mdash; &#10015;</span></div>
+      <div class="winbody">
+        <p class="status">Ready.</p>
+        <div class="progress"><div style="width:0%"></div></div>
+        <div class="btnrow">
+          <span class="btn primary">Start updates</span>
+          <span class="btn">Cancel</span>
+          <span class="btn">Edit update steps</span>
+          <span class="btn">Check for new versions</span>
+          <span class="btn btn-active" style="border-color:#2d5aa8;">Download new versions</span>
+        </div>
+        <div class="checkbox on"><span class="box"></span> Start with Windows (delayed after login)</div>
+        <span class="toggle">&#9656; Show command output</span>
+        <p class="report-label">FINAL REPORT</p>
+        <div class="report"><span class="c-warn">New versions available:</span>
+    <span class="c-ok">Video Converter 3.2.1</span>
+    <span class="c-ok">Backup Tool 2026.11</span>
+<span class="c-muted">First check: the current versions were saved as baseline. You will be notified when something changes.</span>
+<span class="c-muted">No version indicator for: Old Tool (the server sends neither Last-Modified nor ETag).</span></div>
+      </div>
+    </div>
+    <p class="note">"Check for new versions" compares the server change
+    indicators of every watched link; "Download new versions" then fetches the
+    newest files into the folder from the steps script. The window speaks 45
+    languages; English is the fallback.</p>
+  </div>
+
+</body>
+</html>

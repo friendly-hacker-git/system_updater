@@ -1,0 +1,10 @@
+#!/bin/sh
+# Made with Open Code (AI) for the world
+set -e
+. /usr/share/linuxupdater/package-common.sh
+if [ "$1" = "remove" ]; then
+    lu_remove_autostart
+else
+    lu_stop_autostart
+fi
+exit 0

@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "download_dir": "/var/lib/linuxupdater/downloads",
+  "autostart": false,
+  "autostart_delay": 300,
+  "notify": true,
+  "schedule": {
+    "enabled": false,
+    "mode": "boot",
+    "boot_delay": 300,
+    "reboot_after": false,
+    "entries": []
+  }
+}

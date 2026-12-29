@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "language": "auto",
+  "autostart": false,
+  "autostart_delay": 120,
+  "check_on_start": true
+}

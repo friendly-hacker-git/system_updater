@@ -1,0 +1,10 @@
+# Made with Open Code (AI) for the world
+[Desktop Entry]
+Type=Application
+Name=Linux Updater
+Comment=Run system, Flatpak, Snap, OpenCode and AppImage updates in one place
+Exec=pkexec /usr/bin/linuxupdater --gui
+Icon=system-software-update
+Terminal=false
+Categories=System;
+Keywords=update;upgrade;flatpak;snap;appimage;

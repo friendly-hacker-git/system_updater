@@ -1,0 +1,20 @@
+# Made with Open Code (AI) for the world
+post_install() {
+    . /usr/share/linuxupdater/package-common.sh
+    lu_seed
+    lu_apply
+}
+
+post_upgrade() {
+    post_install
+}
+
+pre_upgrade() {
+    . /usr/share/linuxupdater/package-common.sh
+    lu_stop_autostart
+}
+
+pre_remove() {
+    . /usr/share/linuxupdater/package-common.sh
+    lu_remove_autostart
+}

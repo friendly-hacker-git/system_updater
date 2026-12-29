@@ -1,0 +1,7 @@
+#!/bin/sh
+# Made with Open Code (AI) for the world
+set -e
+if [ "$1" = "purge" ]; then
+    rm -rf /etc/linuxupdater /var/lib/linuxupdater /var/log/linuxupdater /opt/linuxupdater
+fi
+exit 0

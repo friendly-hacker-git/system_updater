@@ -130,7 +130,7 @@ if (-not (Test-Path $uninstallKey)) { New-Item -Path $uninstallKey -Force | Out-
 $uninstallCmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $target 'uninstall.ps1')
 if ($CurrentUser) { $uninstallCmd += ' -CurrentUser' }
 Set-ItemProperty -Path $uninstallKey -Name DisplayName     -Value 'Windows Updater'
-Set-ItemProperty -Path $uninstallKey -Name DisplayVersion  -Value '1.1.0'
+Set-ItemProperty -Path $uninstallKey -Name DisplayVersion  -Value '1.2.0'
 Set-ItemProperty -Path $uninstallKey -Name Publisher       -Value 'Open Code (AI)'
 Set-ItemProperty -Path $uninstallKey -Name URLInfoAbout    -Value 'https://opencode.ai'
 Set-ItemProperty -Path $uninstallKey -Name InstallLocation -Value $target

@@ -2,8 +2,9 @@
 # ============================================================================
 # Windows Updater - uninstaller
 # ============================================================================
-# Removes the program. Administrator rights are required (the UAC prompt
-# appears if the script was started without them).
+# Removes the program. The ALL-USERS uninstall asks for administrator
+# rights (UAC) if it was started without them; a -CurrentUser uninstall
+# runs entirely in the user context without any elevation.
 #
 #   - removes the autostart task (if set)
 #   - removes  C:\Program Files\WindowsUpdater  (all-users install) or
@@ -24,13 +25,16 @@ param([switch]$RemoveData, [switch]$CurrentUser)
 
 $ErrorActionPreference = 'Stop'
 
-# --- administrator rights required --------------------------------------------
+# --- administrator rights -------------------------------------------------------
+# Only the ALL-USERS uninstall needs elevation (Program Files + HKLM).
+# A -CurrentUser uninstall works per user WITHOUT elevation - a RunAs
+# relaunch would run under (possibly different) admin credentials and clean
+# the ADMIN profile instead of the installing user's.
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+if (-not $CurrentUser -and -not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
     if ($RemoveData) { $args += '-RemoveData' }
-    if ($CurrentUser) { $args += '-CurrentUser' }
     Start-Process -FilePath 'powershell.exe' -ArgumentList $args -Verb RunAs -WorkingDirectory $PSScriptRoot
     exit 0
 }
@@ -71,9 +75,26 @@ foreach ($folder in $shortcutFolders) {
 }
 
 # --- program folder ---------------------------------------------------------------
+# The RUNNING uninstall script itself cannot be deleted while it executes -
+# a detached helper removes it after this process ends.
 if (Test-Path $target) {
-    Remove-Item $target -Recurse -Force
+    Get-ChildItem -LiteralPath $target -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -ne 'uninstall.ps1' } |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     Write-Output "  Removed: $target"
+    $self = Join-Path $target 'uninstall.ps1'
+    if (Test-Path -LiteralPath $self) {
+        $helper = Join-Path $env:TEMP 'wu-uninstall-final.cmd'
+        @(
+            '@echo off',
+            ':R',
+            'del /f /q "' + $self + '" >nul 2>&1',
+            'if exist "' + $self + '" (timeout /t 2 /nobreak >nul & goto R)',
+            'rd /s /q "' + $target + '" >nul 2>&1',
+            'del "%~f0" >nul 2>&1'
+        ) | Set-Content -LiteralPath $helper -Encoding ascii
+        Start-Process cmd.exe -WindowStyle Hidden -ArgumentList '/c', $helper
+    }
 }
 
 # --- data (kept by default) --------------------------------------------------------

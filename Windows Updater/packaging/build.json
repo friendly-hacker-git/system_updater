@@ -1,7 +1,7 @@
 {
   "name": "windows-updater",
   "app": "Windows Updater",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "release": 1,
   "summary": "One update run: winget, choco, Windows updates",
   "description": [
@@ -9,7 +9,7 @@
     "Windows updates (essential + optional), Microsoft Store scan, Chocolatey install.",
     "45 language tables, editable steps script, manual download watch list, autostart."
   ],
-  "homepage": "https://github.com/opencode-ai/windows-updater",
+  "homepage": "https://github.com/friendly-hacker-git/system_updater",
   "license": "CC0-1.0",
   "maintainer": "Open Code (AI) with @FriendlyHacker <noreply@localhost>",
   "targets": [

@@ -15,7 +15,7 @@ param([switch]$Version)
 $ErrorActionPreference = 'Stop'
 
 if ($Version) {
-    Write-Output 'Windows Updater 1.2.0'
+    Write-Output 'Windows Updater 1.2.1'
     exit 0
 }
 

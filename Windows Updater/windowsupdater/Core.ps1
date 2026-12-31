@@ -21,19 +21,42 @@
 if (-not $env:ProgramData) { $env:ProgramData = Join-Path $HOME '.windowsupdater-data' }
 
 $script:AppRoot    = Split-Path -Parent $PSScriptRoot
-$script:Launcher   = Join-Path $script:AppRoot 'WindowsUpdater.ps1'
 
-# Install scope: 'all-users' (default) or 'current-user'. A current-user
-# install keeps its data in the user profile instead of ProgramData.
+# Install scope: 'all-users' (default) or 'current-user'. The marker file is
+# written by the installer into the INSTALL dir. It is NOT read from
+# $script:AppRoot: inside the app SFX the AppRoot is a temp dir that is
+# deleted right after the extraction, so a marker there would be volatile.
 $script:InstallScope = 'all-users'
-$scopeFile = Join-Path $script:AppRoot 'install-scope.txt'
-if (Test-Path $scopeFile) {
-    $scopeText = ''
-    try { $scopeText = (Get-Content $scopeFile -Raw).Trim() } catch { }
-    if ($scopeText -eq 'current-user') { $script:InstallScope = 'current-user' }
+$pfInstall = $cuInstall = $null
+if ($env:ProgramFiles) { $pfInstall = Join-Path $env:ProgramFiles 'WindowsUpdater' }
+if ($env:LOCALAPPDATA) { $cuInstall = Join-Path $env:LOCALAPPDATA 'Programs\WindowsUpdater' }
+foreach ($scopeDir in @($cuInstall, $pfInstall)) {
+    if (-not $scopeDir) { continue }
+    $scopeFile = Join-Path $scopeDir 'install-scope.txt'
+    if (Test-Path $scopeFile) {
+        $scopeText = ''
+        try { $scopeText = (Get-Content $scopeFile -Raw).Trim() } catch { }
+        if ($scopeText -eq 'current-user') { $script:InstallScope = 'current-user' }
+        break
+    }
 }
 $dataBase = $env:ProgramData
 if ($script:InstallScope -eq 'current-user' -and $env:LOCALAPPDATA) { $dataBase = $env:LOCALAPPDATA }
+
+# Launcher for the autostart task: the INSTALLED app EXE if present (the
+# SFX runtime path is volatile and would leave a dead boot task behind),
+# else the .ps1 launcher next to the module (source tree / script installs).
+$script:Launcher = Join-Path $script:AppRoot 'WindowsUpdater.ps1'
+if ($script:InstallScope -eq 'current-user' -and $cuInstall) {
+    $installedExe = Join-Path $cuInstall 'Windows Updater.exe'
+} elseif ($pfInstall) {
+    $installedExe = Join-Path $pfInstall 'Windows Updater.exe'
+} else {
+    $installedExe = $null
+}
+if ($installedExe -and (Test-Path -LiteralPath $installedExe)) {
+    $script:Launcher = $installedExe
+}
 
 $script:DataDir    = Join-Path $dataBase 'WindowsUpdater'
 $script:ConfigFile = Join-Path $script:DataDir 'config.json'
@@ -493,7 +516,12 @@ function Read-NewLines([hashtable]$Run, [string]$Which) {
 
 function Stop-UpdateRun([hashtable]$Run) {
     if ($Run.Process -and -not $Run.Process.HasExited) {
+        # PS 5.1 trap: taskkill stderr would TERMINATE the script under
+        # $ErrorActionPreference 'Stop' - relax it around the call.
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
         taskkill /PID $Run.Process.Id /T /F 2>$null | Out-Null
+        $ErrorActionPreference = $prev
         try { $Run.Process.WaitForExit(5000) | Out-Null } catch { }
     }
 }
@@ -509,7 +537,13 @@ function Complete-UpdateRun([hashtable]$Run) {
 # administrator rights every time (see WindowsUpdater.ps1).
 # ----------------------------------------------------------------------------
 function Get-AutostartState {
+    # PS 5.1 trap: a native command writing to stderr TERMINATES the script
+    # under $ErrorActionPreference 'Stop' (a missing task is normal here),
+    # so the preference is relaxed for the query.
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     $null = schtasks /Query /TN $script:TaskName 2>$null
+    $ErrorActionPreference = $prev
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -520,12 +554,25 @@ function Set-Autostart([bool]$Enable, [int]$DelaySeconds = 120) {
         $mm = [int][Math]::Floor($DelaySeconds / 60)
         $ss = $DelaySeconds % 60
         $delay = '{0:d4}:{1:d2}' -f $mm, $ss
-        $target = 'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $script:Launcher
+        if ($script:Launcher -like '*.ps1') {
+            $target = 'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $script:Launcher
+        } else {
+            # Installed app EXE (SFX): launch it directly.
+            $target = '"{0}"' -f $script:Launcher
+        }
+        # PS 5.1 trap: schtasks stderr would TERMINATE the script under
+        # $ErrorActionPreference 'Stop' - relax it around the calls.
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
         $null = schtasks /Create /F /TN $script:TaskName /TR "$target" /SC ONLOGON /RL HIGHEST /DELAY $delay 2>$null
+        $ErrorActionPreference = $prev
         return ($LASTEXITCODE -eq 0)
     } else {
         if (Get-AutostartState) {
+            $prev = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
             $null = schtasks /Delete /F /TN $script:TaskName 2>$null
+            $ErrorActionPreference = $prev
         }
         return $true
     }

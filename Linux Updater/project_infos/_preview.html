@@ -155,7 +155,7 @@ Manual downloads                  skipped
       <div class="card"><h3>Errors never stop the run</h3><p>Each step is recorded and the final report lists ok, failed and skipped.</p></div>
       <div class="card"><h3>Four packages</h3><p>Debian, Ubuntu, Fedora and Arch Linux from one source tree.</p></div>
       <div class="card"><h3>Session-aware GUI (1.1.3/1.1.4)</h3><p>The elevated window adopts your desktop session (sudo/pkexec, Wayland/X11). Since 1.1.4 the session is adopted BEFORE GTK loads, so the window opens reliably from the application menu too. Folders and self-updating programs open as YOUR user, never as root.</p></div>
-      <div class="card"><h3>Folders open reliably (1.1.4)</h3><p>"Open log folder" and the download folder open through the freedesktop FileManager1 D-Bus interface (Dolphin, Nautilus, ...) - the plain xdg-open call failed on current KDE.</p></div>
+      <div class="card"><h3>Folders open reliably (1.1.5)</h3><p>"Open log folder" and the download folder open through the freedesktop FileManager1 D-Bus interface (Dolphin, Nautilus, ...) with a clean unquoted file:// URI - the plain xdg-open call failed on current KDE, and quoting the URI made Dolphin open the path as a file.</p></div>
     </div>
   </section>
 

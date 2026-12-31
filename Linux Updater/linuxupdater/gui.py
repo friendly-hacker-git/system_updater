@@ -1282,8 +1282,8 @@ class LinuxUpdaterWindow(Gtk.Window):
                               "--dest=org.freedesktop.FileManager1",
                               "/org/freedesktop/FileManager1",
                               "org.freedesktop.FileManager1.ShowFolders",
-                              'array:string:"file://%s"' % urllib.parse.quote(path),
-                              'string:"'], True))
+                              'array:string:file://%s' % urllib.parse.quote(path),
+                              'string:'], True))
         if shutil.which("gio"):
             attempts.append((["gio", "open", path], False))
         attempts.append((["xdg-open", path], False))

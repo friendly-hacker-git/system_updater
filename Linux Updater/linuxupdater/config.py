@@ -7,7 +7,7 @@ import tempfile
 
 APP_NAME = "Linux Updater"
 APP_COMMAND = "linuxupdater"
-APP_VERSION = "1.1.4"
+APP_VERSION = "1.1.5"
 APP_TAGLINE = "One update run for system packages, Flatpak, Snap, OpenCode and AppImages"
 LICENSE_NAME = "CC0 1.0 Universal"
 BRANDING = "Made with Open Code (AI) for the world"

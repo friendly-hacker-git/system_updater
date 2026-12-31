@@ -296,7 +296,8 @@ finally:
     gui._run_on_desktop = SAVED_RUNNER
 check("folder-via-filemanager1",
       folder_ok and CAPTURED_OPEN and CAPTURED_OPEN[0][0] == "dbus-send"
-      and any("file:///var/log/linuxupdater" in part for part in CAPTURED_OPEN[0]),
+      and any(part == "array:string:file:///var/log/linuxupdater"
+              for part in CAPTURED_OPEN[0]),
       str(CAPTURED_OPEN[0][:7] if CAPTURED_OPEN else []))
 
 window.destroy()

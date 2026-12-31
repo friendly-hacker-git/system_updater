@@ -9,7 +9,7 @@ Store scan). Both interfaces can run on a schedule.
 ## Status overview
 | Subproject | Status | Version |
 | --- | --- | --- |
-| Linux Updater | Early Alpha | 1.1.4 |
+| Linux Updater | Beta | 1.1.5 |
 | Windows Updater | Early Alpha | 1.2.0 |
 
 ---
@@ -20,7 +20,11 @@ Store scan). Both interfaces can run on a schedule.
 
 Made with Open Code (AI) for the world
 
-> **Status: Early Alpha, Testing needed, Bug reports welcome, Commits appreciated**
+> **Status: Beta** - the complete update run (system packages, Flatpak,
+> Snap, AppImages, Docker maintenance, own updaters, manual downloads,
+> schedules and the GTK/terminal interfaces) is complete and tested;
+> broader hardware and distribution testing continues. Bug reports
+> welcome, commits appreciated.
 
 
 *This Program has* **NO COPYRIGHT** *protection and is* **FREE TO USE** *for*
@@ -134,6 +138,11 @@ The update steps are a normal shell script. You can edit them in the GUI or with
   current file manager (Dolphin, Nautilus, ...) answers directly - the
   plain `xdg-open` call failed silently on current KDE (legacy
   kfmclient path). `gio open` and `xdg-open` stay as fallbacks.
+- **Fixed in 1.1.5 (log folder opened as a file):** the `dbus-send` URI
+  argument contained extra quotes, so Dolphin received a relative path
+  (`"file:/var/log/linuxupdater"`) and opened it as a file instead of the
+  folder. The `file://` URI is now passed unquoted; verified live with
+  Dolphin on KDE 6.
 - Start button and cancel button; the update runs in a background thread.
 - Editable shell script for all steps.
 - System packages: `apt-get update && apt-get upgrade`, `dnf upgrade` or

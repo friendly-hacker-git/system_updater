@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Made with Open Code (AI) for the world
-"""GUI verification for the Linux Updater GTK window (1.1.3 fixes).
+"""GUI verification for the Linux Updater GTK window (1.1.3 + 1.1.4 fixes).
 
 Runs the real GTK window (ALLOW_NONROOT, sandboxed paths) and checks the
 reported bugs directly:
@@ -13,6 +13,11 @@ reported bugs directly:
    root - and Own-updater commands with arguments are shell-split.
 4. The session environment is adopted after sudo/pkexec and the
    pkexec relaunch exists.
+5. (1.1.4) The post-run phases (Docker, self-updating programs, manual
+   downloads) appear in the step list, drive the progress bar (the
+   steps own the first 60 %) and land in the final report - the run is
+   only "finished" when EVERYTHING has run. Folders open through the
+   FileManager1 D-Bus interface (the old xdg-open call failed on KDE).
 Prints PASS/FAIL lines.
 """
 
@@ -149,7 +154,7 @@ gui.os.geteuid = lambda: 0
 os.environ["SUDO_USER"] = "admin"
 os.environ.pop("PKEXEC_UID", None)
 try:
-    info = gui._desktop_user()
+    info = gui.desktop_user()
     check("desktop-user-detected", info is not None and info[0] == "admin", str(info))
 
     gui._run_on_desktop(["xdg-open", "/tmp"])
@@ -192,7 +197,7 @@ os.environ["PKEXEC_UID"] = "1000"
 for key in saved:
     os.environ.pop(key, None)
 try:
-    gui._adopt_desktop_session()
+    gui.adopt_desktop_session()
     check("session-adopted",
           os.environ.get("XDG_RUNTIME_DIR") == "/run/user/1000"
           and os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").endswith("/run/user/1000/bus")
@@ -207,8 +212,92 @@ finally:
         if value is not None:
             os.environ[key] = value
 
-check("relaunch-needs-display", gui._relaunch_elevated() is None,
-      "no display -> no relaunch")
+# "No display -> no relaunch": the display variables are cleared for
+# this check - with a live display _relaunch_elevated would REALLY call
+# pkexec (and wait for a password dialog).
+SAVED_DISPLAY = {k: os.environ.get(k) for k in ("DISPLAY", "WAYLAND_DISPLAY")}
+for key in SAVED_DISPLAY:
+    os.environ.pop(key, None)
+try:
+    check("relaunch-needs-display", gui._relaunch_elevated() is None,
+          "no display -> no relaunch")
+finally:
+    for key, value in SAVED_DISPLAY.items():
+        if value is not None:
+            os.environ[key] = value
+
+# ---- 5. post-run phases: step list, progress bar, final report (1.1.4) ----
+window.progress.set_fraction(0.0)
+window.queue.put(("progress", 100))
+window.queue.put(("progress", 50))
+window.drain()
+check("progress-scaled-to-steps-share",
+      abs(window.progress.get_fraction() - 0.3) < 0.001,
+      str(window.progress.get_fraction()))
+check("progress-shows-steps-text",
+      window.progress.get_text() == "Steps: 50%", window.progress.get_text())
+
+REPORTS = []
+window.show_message = lambda *a, **k: REPORTS.append(a)
+window.cfg.self_updaters = []  # section 3 left entries here - real
+# dialogs would block the unattended test run
+SAVED_WHICH = gui.shutil.which
+gui.shutil.which = lambda name: None if name == "docker" else SAVED_WHICH(name)
+window.running = True  # as if a steps run had just completed
+try:
+    window._post_run_flow()
+finally:
+    gui.shutil.which = SAVED_WHICH
+statuses = {step["name"]: step["status"] for step in window.steps}
+check("post-steps-in-list",
+      gui.POST_STEP_DOCKER in statuses and gui.POST_STEP_SELF in statuses
+      and gui.POST_STEP_DOWNLOADS in statuses, str(sorted(statuses)))
+check("docker-phase-info-without-docker",
+      statuses.get(gui.POST_STEP_DOCKER) == "info", str(statuses))
+check("self-phase-skipped-without-entries",
+      statuses.get(gui.POST_STEP_SELF) == "skipped", str(statuses))
+check("downloads-phase-skipped-without-list",
+      statuses.get(gui.POST_STEP_DOWNLOADS) == "skipped", str(statuses))
+check("finish-only-after-all-phases",
+      window.finished and not window.running, "running=%s finished=%s" % (window.running, window.finished))
+check("progress-full-at-finish",
+      abs(window.progress.get_fraction() - 1.0) < 0.001,
+      str(window.progress.get_fraction()))
+report_text = " ".join(str(part) for entry in REPORTS for part in entry if isinstance(part, str))
+check("report-covers-post-phases",
+      "Docker containers: not installed" in report_text
+      and "Self-updating programs: 0 of 0 opened" in report_text
+      and "Manual downloads: none" in report_text,
+      report_text[:160])
+check("status-bar-mentions-post-processing",
+      "Post-processing (Docker, own updater, downloads) complete"
+      in window.status_label.get_text(), window.status_label.get_text()[:80])
+
+# _open_folder prefers the freedesktop FileManager1 D-Bus interface
+# (the plain xdg-open call failed on current KDE: legacy kfmclient path).
+CAPTURED_OPEN = []
+SAVED_RUNNER = gui._run_on_desktop
+
+
+class _FakeProcess:
+    def wait(self, timeout=None):
+        return 0
+
+
+def fake_desktop_runner(argv):
+    CAPTURED_OPEN.append(list(argv))
+    return _FakeProcess()
+
+
+gui._run_on_desktop = fake_desktop_runner
+try:
+    folder_ok = window._open_folder("/var/log/linuxupdater")
+finally:
+    gui._run_on_desktop = SAVED_RUNNER
+check("folder-via-filemanager1",
+      folder_ok and CAPTURED_OPEN and CAPTURED_OPEN[0][0] == "dbus-send"
+      and any("file:///var/log/linuxupdater" in part for part in CAPTURED_OPEN[0]),
+      str(CAPTURED_OPEN[0][:7] if CAPTURED_OPEN else []))
 
 window.destroy()
 failed = [name for name, ok, _d in RESULTS if not ok]

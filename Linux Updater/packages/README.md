@@ -4,22 +4,22 @@ Made with Open Code (AI) for the world
 
 | System | Package |
 | --- | --- |
-| Debian | `Linux Updater Debian.deb` |
-| Ubuntu | `Linux Updater Ubuntu.deb` |
-| Fedora | `Linux Updater Fedora.rpm` |
-| Arch Linux | `Linux Updater Arch.pkg.tar.zst` |
+| Debian | `Linux_Updater_Debian.deb` |
+| Ubuntu | `Linux_Updater_Ubuntu.deb` |
+| Fedora | `Linux_Updater_Fedora.rpm` |
+| Arch Linux | `Linux_Updater_Arch.pkg.tar.zst` |
 
 ## Install
 
 ```sh
 # Debian / Ubuntu
-sudo apt install "./Linux Updater Debian.deb"
+sudo apt install "./Linux_Updater_Debian.deb"
 
 # Fedora
-sudo dnf install "./Linux Updater Fedora.rpm"
+sudo dnf install "./Linux_Updater_Fedora.rpm"
 
 # Arch Linux
-sudo pacman -U "./Linux Updater Arch.pkg.tar.zst"
+sudo pacman -U "./Linux_Updater_Arch.pkg.tar.zst"
 ```
 
 All packages install the same files:

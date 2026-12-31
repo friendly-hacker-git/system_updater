@@ -200,7 +200,7 @@ EOF
     install -m 0644 "$WORK/arch.MTREE" "$arch/.MTREE"
 
     "$BSDTAR" --uid 0 --gid 0 --uname root --gname root --format=pax --zstd \
-        -cf "$OUT/Linux Updater Arch.pkg.tar.zst" -C "$arch" .
+        -cf "$OUT/Linux_Updater_Arch.pkg.tar.zst" -C "$arch" .
 }
 
 write_package_docs() {
@@ -209,14 +209,14 @@ write_package_docs() {
     (
         cd "$OUT"
         printf '# Made with Open Code (AI) for the world\n' > SHA256SUMS
-        sha256sum "Linux Updater Debian.deb" "Linux Updater Ubuntu.deb" \
-            "Linux_Updater_Fedora.rpm" "Linux Updater Arch.pkg.tar.zst" >> SHA256SUMS
+        sha256sum "Linux_Updater_Debian.deb" "Linux_Updater_Ubuntu.deb" \
+            "Linux_Updater_Fedora.rpm" "Linux_Updater_Arch.pkg.tar.zst" >> SHA256SUMS
     )
 }
 
 build_stage
-build_deb debian "Linux Updater Debian.deb"
-build_deb ubuntu "Linux Updater Ubuntu.deb"
+build_deb debian "Linux_Updater_Debian.deb"
+build_deb ubuntu "Linux_Updater_Ubuntu.deb"
 build_rpm
 build_arch
 write_package_docs

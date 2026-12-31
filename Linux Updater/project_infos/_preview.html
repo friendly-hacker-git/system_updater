@@ -107,9 +107,21 @@ No update applied: /home/user/Applications/Example.AppImage
 AppImages checked: updated 0, not updated or failed 1
 [ok] AppImages
 == Manual downloads ==
-(No longer a step of the run itself - see the end of the flow below.)
+(Not a step of the run itself - the GUI downloads the list at the END of the flow.)
 [ok] Manual downloads
-Finished: 7 ok, 0 failed, 1 skipped.
+== Distrobox containers ==
+[ok] Distrobox containers
+Steps complete - continuing ...
+
+Docker: stopping all active containers ...
+Docker: image updated: ghcr.io/example/example:latest
+Docker: restarted: example
+Self-updating programs: none configured.
+Manual downloads: list is empty - nothing to download.
+Finished: 8 ok, 0 failed, 1 skipped, 0 info.
+Docker containers: 1 of 1 image(s) updated, 1 of 1 container(s) restarted.
+Self-updating programs: 0 of 0 opened.
+Manual downloads: none (empty list or aborted).
 
 Recommended: restart the system now so every update takes full effect.
 Only the updates you defined were applied. Please check yourself that no
@@ -117,14 +129,15 @@ software was forgotten; programs with their own updater or manual updates
 must be updated by you (see the "Own updater" tab and the manual download
 list in the steps script).
 
--- after the run, each one confirmed --
-Docker: stopping all active containers ...
-Docker: image updated: ghcr.io/example/example:latest
-Docker: restarted: example
-Opened: Program with own updater
-Downloading Example Tool ... OK
-Manual downloads: 1 ok, 0 failed.
-"Open the download folder now?" - Yes</pre>
+-- in the GUI the same flow shows as steps in the list --
+Step                              Status
+System packages                   ok
+...
+Distrobox containers              ok
+Docker container maintenance      ok
+Self-updating programs            skipped
+Manual downloads                  skipped
+"Docker: image 1/1" drives the progress bar from 60 to 100 %.</pre>
   </section>
 
   <section>
@@ -135,13 +148,14 @@ Manual downloads: 1 ok, 0 failed.
       <div class="card"><h3>AppImageUpdate</h3><p>Installs the official tool and scans AppImages in /opt, /usr/local/bin and /home.</p></div>
       <div class="card"><h3>Manual downloads</h3><p>Name|URL list in the steps script. Downloaded at the very END of the flow (after the self-updaters, confirmed), then the folder can be opened.</p></div>
       <div class="card"><h3>Docker containers</h3><p>Stopped before the self-updating/manual software is touched; images updated, previously active containers restarted.</p></div>
+      <div class="card"><h3>Whole run in the report (1.1.4)</h3><p>Docker maintenance, the self-updating programs and the manual downloads appear as steps in the list, drive the progress bar (steps 0-60 %, phases to 100 %) and land in the final report - "finished" only when EVERYTHING has run.</p></div>
       <div class="card"><h3>Final advice</h3><p>The report recommends a system restart and reminds you that only your own update choices were applied.</p></div>
       <div class="card"><h3>Editable steps</h3><p>Edit the shell script in the GUI or with <code>sudo linuxupdater customise</code>.</p></div>
       <div class="card"><h3>Autostart</h3><p>Optional systemd job with a configurable delay after boot.</p></div>
       <div class="card"><h3>Errors never stop the run</h3><p>Each step is recorded and the final report lists ok, failed and skipped.</p></div>
       <div class="card"><h3>Four packages</h3><p>Debian, Ubuntu, Fedora and Arch Linux from one source tree.</p></div>
-      <div class="card"><h3>Session-aware GUI (1.1.3)</h3><p>The elevated window adopts your desktop session (sudo/pkexec, Wayland/X11): no dbind warnings, no launcher crash. Folders and self-updating programs open as YOUR user, never as root.</p></div>
-      <div class="card"><h3>No more frozen window (1.1.3)</h3><p>Docker maintenance after the final report runs in the background - docker stop/pull no longer freezes the GUI. The software-sources window shows all six tabs (incl. "Own updater") filled.</p></div>
+      <div class="card"><h3>Session-aware GUI (1.1.3/1.1.4)</h3><p>The elevated window adopts your desktop session (sudo/pkexec, Wayland/X11). Since 1.1.4 the session is adopted BEFORE GTK loads, so the window opens reliably from the application menu too. Folders and self-updating programs open as YOUR user, never as root.</p></div>
+      <div class="card"><h3>Folders open reliably (1.1.4)</h3><p>"Open log folder" and the download folder open through the freedesktop FileManager1 D-Bus interface (Dolphin, Nautilus, ...) - the plain xdg-open call failed on current KDE.</p></div>
     </div>
   </section>
 

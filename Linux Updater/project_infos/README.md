@@ -96,6 +96,26 @@ The update steps are a normal shell script. You can edit them in the GUI or with
   "Own updater" tab seemed missing. Own-updater commands with
   arguments ("tool --update") are now shell-split (before, the whole
   line was treated as ONE program name and every launch failed).
+- **Fixed in 1.1.4 (GUI start from the application menu):** GTK opens
+  its display connection the moment it is loaded, but pkexec strips the
+  session environment - so after a menu start GTK was already dead when
+  the session was adopted and the window never appeared. The session
+  environment (display AND desktop identification variables like
+  XDG_CURRENT_DESKTOP / KDE_FULL_SESSION, read from your session
+  processes) is now restored in `linuxupdater/sessionenv.py` BEFORE
+  anything loads GTK.
+- **Fixed in 1.1.4 (status bar and final report cover the WHOLE run):**
+  the Docker container maintenance, the self-updating programs and the
+  manual downloads now appear as steps in the step list, drive the
+  progress bar (the steps script owns the first 60 %, the phases take
+  it to 100 %) and land in the final report. Before, the bar and the
+  report claimed completion right after the last step while Docker and
+  everything after it was still pending.
+- **Fixed in 1.1.4 ("Open log folder" / download folder):** folders open
+  through the freedesktop FileManager1 D-Bus interface, which every
+  current file manager (Dolphin, Nautilus, ...) answers directly - the
+  plain `xdg-open` call failed silently on current KDE (legacy
+  kfmclient path). `gio open` and `xdg-open` stay as fallbacks.
 - Start button and cancel button; the update runs in a background thread.
 - Editable shell script for all steps.
 - System packages: `apt-get update && apt-get upgrade`, `dnf upgrade` or

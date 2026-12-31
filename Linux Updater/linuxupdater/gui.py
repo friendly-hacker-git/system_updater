@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.parse
 
 import gi
 
@@ -16,63 +17,25 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import sources  # noqa: E402
+from .sessionenv import adopt_desktop_session, desktop_user  # noqa: E402
 
 from . import autostart, config, runner, schedule, steps  # noqa: E402
 
-
-def _desktop_user():
-    """The account the GUI was STARTED from (root itself -> None).
-
-    The window usually runs as root (sudo / pkexec). Everything that
-    touches the DESKTOP session - opening folders, launching programs -
-    must happen as THIS user, never as root: Dolphin refuses to run
-    under sudo, gvfs/xdg-open fail without the user's session bus and
-    self-updating programs must not patch themselves as root."""
-    if os.geteuid() != 0:
-        return None
-    hint = os.environ.get("PKEXEC_UID") or os.environ.get("SUDO_USER")
-    if not hint:
-        return None
-    try:
-        if hint.isdigit():
-            record = pwd.getpwuid(int(hint))
-        else:
-            record = pwd.getpwnam(hint)
-    except (KeyError, ValueError):
-        return None
-    if record.pw_uid == 0:
-        return None
-    return record.pw_name, record.pw_uid
-
-
-def _adopt_desktop_session():
-    """Gives the root process access to the desktop session it came from.
-
-    pkexec strips the session environment (Wayland/GUI start = crash)
-    and sudo leaves a mix that cannot reach the user's session bus
-    (dbind/accessibility warnings, dead xdg-open). The session variables
-    are rebuilt from the invoking account's runtime directory."""
-    info = _desktop_user()
-    if not info:
-        return
-    _name, uid = info
-    runtime = "/run/user/%d" % uid
-    if not os.path.isdir(runtime):
-        return
-    os.environ.setdefault("XDG_RUNTIME_DIR", runtime)
-    os.environ.setdefault(
-        "DBUS_SESSION_BUS_ADDRESS", "unix:path=%s/bus" % runtime)
-    if not os.environ.get("WAYLAND_DISPLAY") \
-            and os.path.exists(os.path.join(runtime, "wayland-0")):
-        os.environ["WAYLAND_DISPLAY"] = "wayland-0"
-    if not os.environ.get("DISPLAY"):
-        os.environ["DISPLAY"] = ":0"
+# Names of the post-run phases. They appear as steps in the step list,
+# drive the progress bar (the steps script owns the first 60 %, these
+# phases the rest) and land in the final report - the run is only
+# "finished" when EVERYTHING has run (user report 2026-12-31: the
+# progress bar and the final report claimed completion right after the
+# last step while Docker and the rest were still pending).
+POST_STEP_DOCKER = "Docker container maintenance"
+POST_STEP_SELF = "Self-updating programs"
+POST_STEP_DOWNLOADS = "Manual downloads"
 
 
 def _run_on_desktop(argv):
     """Runs a command in the DESKTOP user's session (never as root)."""
     argv = [str(part) for part in argv]
-    info = _desktop_user() if os.geteuid() == 0 else None
+    info = desktop_user() if os.geteuid() == 0 else None
     if info is None:
         return subprocess.Popen(argv)
     name, uid = info
@@ -80,7 +43,9 @@ def _run_on_desktop(argv):
                "XDG_RUNTIME_DIR=/run/user/%d" % uid,
                "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%d/bus" % uid]
     for var in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE",
-                "XDG_CURRENT_DESKTOP", "XDG_DATA_DIRS"):
+                "XDG_CURRENT_DESKTOP", "XDG_DATA_DIRS", "XDG_SESSION_DESKTOP",
+                "KDE_FULL_SESSION", "KDE_SESSION_VERSION",
+                "KDE_APPLICATIONS_AS_SCOPE"):
         value = os.environ.get(var)
         if value:
             command.append("%s=%s" % (var, value))
@@ -428,6 +393,11 @@ def _apply_system_theme():
     if os.environ.get("GTK_THEME"):
         return
     settings = Gtk.Settings.get_default()
+    if settings is None:
+        # No display connection (headless start / GTK could not
+        # initialize): nothing to adapt - creating the window later
+        # reports display problems with a clear message of its own.
+        return
     theme = (settings.get_property("gtk-theme-name") or "").lower()
     if "dark" in theme or "black" in theme:
         return
@@ -498,6 +468,7 @@ class LinuxUpdaterWindow(Gtk.Window):
         self.summary = {"ok": 0, "failed": 0, "skipped": 0, "info": 0}
         self.done_text = ""
         self.result = {}
+        self.post_result = {}
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.add(outer)
@@ -631,6 +602,7 @@ class LinuxUpdaterWindow(Gtk.Window):
         self.summary = {"ok": 0, "failed": 0, "skipped": 0}
         self.done_text = ""
         self.result = {}
+        self.post_result = {}
         self.finished = False
         self.running = True
         self.start_button.set_sensitive(False)
@@ -879,8 +851,12 @@ class LinuxUpdaterWindow(Gtk.Window):
                         break
                 self.refresh_step_store()
             elif kind == "progress":
-                self.progress.set_fraction(max(0.0, min(1.0, payload / 100.0)))
-                self.progress.set_text("%d%%" % payload)
+                # The steps script owns the first 60 % of the bar - the
+                # post-run phases (Docker, self-updating programs,
+                # manual downloads) drive it to 100 %.
+                self.progress.set_fraction(
+                    max(0.0, min(1.0, payload / 100.0)) * 0.6)
+                self.progress.set_text("Steps: %d%%" % payload)
             elif kind == "note":
                 self.append_output("Note: " + payload)
             elif kind == "output":
@@ -895,7 +871,10 @@ class LinuxUpdaterWindow(Gtk.Window):
                 self.result = payload
                 done = True
         if done or self.finished:
-            self.finish()
+            if done and not self.result.get("cancelled"):
+                self._post_run_flow()
+            else:
+                self.finish()
             return False
         return True
 
@@ -918,8 +897,17 @@ class LinuxUpdaterWindow(Gtk.Window):
         )
         if self.result.get("cancelled"):
             text = "Cancelled. " + text
+        # The post-run phases (Docker, self-updating programs, manual
+        # downloads) are part of the final report: the run is only done
+        # when EVERYTHING has run (user report 2026-12-31: the report
+        # used to claim completion right after the last step).
+        post_lines = self._post_report_lines()
         self.progress.set_text("Finished")
-        self.status_label.set_text(text)
+        self.status_label.set_text(
+            text if not post_lines
+            else "%s | Post-processing (Docker, own updater, downloads) complete." % text)
+        if post_lines:
+            text += "\n" + "\n".join(post_lines)
         details = "\n".join("%-28s %s" % (step["name"], step["status"]) for step in self.steps)
         # Final report additions: restart recommendation, the reminder
         # that ONLY the user-defined updates were applied, and the
@@ -940,25 +928,295 @@ class LinuxUpdaterWindow(Gtk.Window):
             Gtk.MessageType.WARNING if summary.get("failed", 0) else Gtk.MessageType.INFO,
         )
 
-        # Post-run flow (only for a completed run, not for a cancelled one):
-        #   1. Docker containers are stopped BEFORE the self-updating and
-        #      manually updatable software is touched, their images are
-        #      updated and the previously ACTIVE ones are restarted.
-        #   2. Software with its OWN update function opens one by one,
-        #      each one confirmed individually.
-        #   3. LAST: the manually updatable software is downloaded one by
-        #      one (confirmed), then the download folder can be opened.
-        if not self.result.get("cancelled"):
-            self.docker_maintenance()
-            self.open_self_updaters()
-            self.download_manual_software()
+    def _post_report_lines(self):
+        """Result lines of the post-run phases for the final report."""
+        lines = []
+        docker_result = self.post_result.get("docker")
+        if isinstance(docker_result, dict):
+            if docker_result.get("error"):
+                lines.append("Docker containers: maintenance failed - %s"
+                             % docker_result["error"])
+            elif docker_result.get("images"):
+                lines.append(
+                    "Docker containers: %d of %d image(s) updated, "
+                    "%d of %d container(s) restarted."
+                    % (docker_result.get("updated", 0), docker_result.get("images", 0),
+                       docker_result.get("restarted", 0), docker_result.get("active", 0)))
+            else:
+                lines.append("Docker containers: no containers present.")
+        elif docker_result:
+            lines.append(str(docker_result))
+        self_result = self.post_result.get("self")
+        if self_result is not None:
+            lines.append("Self-updating programs: %d of %d opened."
+                         % (self_result.get("opened", 0), self_result.get("total", 0)))
+        downloads_result = self.post_result.get("downloads")
+        if self.post_result:
+            if downloads_result is None:
+                lines.append("Manual downloads: none (empty list or aborted).")
+            else:
+                lines.append("Manual downloads: %d ok, %d failed."
+                             % (downloads_result.get("ok", 0),
+                                downloads_result.get("failed", 0)))
+        return lines
+
+    def _set_step_status(self, name, status):
+        """Updates the LAST step with the given name and redraws the list."""
+        for step in reversed(self.steps):
+            if step["name"] == name:
+                step["status"] = status
+                break
+        self.refresh_step_store()
+
+    def _post_progress(self, fraction, text):
+        self.progress.set_fraction(max(0.0, min(1.0, fraction)))
+        self.progress.set_text(text)
+        return False
+
+    def _post_run_flow(self):
+        """Everything that follows AFTER the steps script: Docker
+        maintenance, the self-updating programs and the manual downloads.
+        They appear as steps in the step list, drive the progress bar
+        and land in the final report - the run is only "finished" when
+        EVERYTHING is done. (Before, these phases ran invisibly AFTER
+        the report had already claimed completion.)"""
+        self.cancel_button.set_sensitive(False)
+        self.post_result = {}
+        for name in (POST_STEP_DOCKER, POST_STEP_SELF, POST_STEP_DOWNLOADS):
+            self.steps.append({"name": name, "status": "pending"})
+        self.refresh_step_store()
+        self.progress.set_fraction(0.6)
+        self.progress.set_text("Steps complete - continuing ...")
+        self.status_label.set_text("Docker container maintenance ...")
+        self._set_step_status(POST_STEP_DOCKER, "running")
+        self._docker_phase()
+
+    def _docker_phase(self):
+        """Docker maintenance as a POST-RUN PHASE (before: a loose
+        background thread that no status bar and no report mentioned).
+        Stops ALL active containers, pulls fresh images for every
+        container (stopped ones too) and restarts exactly the previously
+        ACTIVE ones - in a background thread so the window stays alive;
+        the step list and the progress bar follow along.
+
+        NOTE (by design): "docker start" keeps a container's
+        configuration. When the containers are managed with docker
+        compose, the new image takes full effect at the next
+        "docker compose up -d" recreation; the output says so."""
+        if not shutil.which("docker"):
+            self.append_output("Docker: not installed - no containers to handle.")
+            self.post_result["docker"] = "Docker containers: not installed."
+            self._set_step_status(POST_STEP_DOCKER, "info")
+            self._self_updaters_phase()
+            return
+
+        def out(text):
+            GLib.idle_add(self.append_output, text)
+
+        def docker(args):
+            return subprocess.run(["docker"] + list(args), capture_output=True,
+                                  text=True, timeout=900)
+
+        def work():
+            result = {"active": 0, "images": 0, "updated": 0,
+                      "restarted": 0, "error": ""}
+            try:
+                active = [n for n in docker(["ps", "--format", "{{.Names}}"]).stdout.split() if n]
+                result["active"] = len(active)
+                if not active:
+                    out("Docker: no active containers - nothing to stop.")
+                else:
+                    out("Docker: stopping all active containers ...")
+                    for name in active:
+                        docker(["stop", name])
+                    out("Docker: stopped %d container(s)." % len(active))
+
+                # Update the images of ALL containers (stopped ones too).
+                names = [n for n in docker(["ps", "-a", "--format", "{{.Names}}"]).stdout.split() if n]
+                result["images"] = len(names)
+                for index, name in enumerate(names, start=1):
+                    image = docker(["inspect", "-f", "{{.Config.Image}}", name]).stdout.strip()
+                    if image:
+                        pull = docker(["pull", image])
+                        if pull.returncode == 0:
+                            result["updated"] += 1
+                            out("Docker: image updated: %s" % image)
+                        else:
+                            out(
+                                "Docker: could not update image %s: %s"
+                                % (image, (pull.stderr or pull.stdout).strip()[:120])
+                            )
+                    GLib.idle_add(self._post_progress,
+                                  0.6 + 0.2 * index / max(1, len(names)),
+                                  "Docker: image %d/%d" % (index, len(names)))
+                if names:
+                    out("Docker: %d of %d image(s) updated." % (result["updated"], len(names)))
+
+                # Restart exactly the containers that were active before.
+                for name in active:
+                    if docker(["start", name]).returncode == 0:
+                        result["restarted"] += 1
+                        out("Docker: restarted: %s" % name)
+                    else:
+                        out("Docker: could NOT restart: %s" % name)
+                if active:
+                    out(
+                        "Docker: %d of %d previously active container(s) restarted. "
+                        "(With docker compose the new image takes full effect at the "
+                        "next 'docker compose up -d' recreation.)"
+                        % (result["restarted"], len(active))
+                    )
+            except subprocess.TimeoutExpired:
+                result["error"] = ("a docker command did not answer for 15 "
+                                   "minutes - the container maintenance was stopped.")
+                out("Docker: " + result["error"])
+            except OSError as exc:
+                result["error"] = str(exc)
+                out("Docker maintenance failed: %s" % exc)
+            GLib.idle_add(self._docker_done, result)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _docker_done(self, result):
+        self.post_result["docker"] = result
+        if result.get("error"):
+            self._set_step_status(POST_STEP_DOCKER, "failed")
+        elif result.get("images"):
+            self._set_step_status(POST_STEP_DOCKER, "ok")
+        else:
+            self._set_step_status(POST_STEP_DOCKER, "info")
+        self.progress.set_fraction(0.8)
+        self.progress.set_text("Docker done")
+        self._self_updaters_phase()
+        return False
+
+    def _self_updaters_phase(self):
+        """Second post-run phase: the self-updating programs, each one
+        confirmed individually (see the "Own updater" tab)."""
+        self._set_step_status(POST_STEP_SELF, "running")
+        self.status_label.set_text("Self-updating programs ...")
+        opened, total = self.open_self_updaters()
+        self.post_result["self"] = {"opened": opened, "total": total}
+        self._set_step_status(POST_STEP_SELF, "ok" if opened else "skipped")
+        self.progress.set_fraction(0.9)
+        self.progress.set_text("Own updater done")
+        self._manual_downloads_phase()
+
+    def _manual_downloads_phase(self):
+        """LAST post-run phase: downloads the manually updatable software
+        titles one by one (the DOWNLOADS list from the steps script),
+        after the user confirmed the batch."""
+        self._set_step_status(POST_STEP_DOWNLOADS, "running")
+        self.status_label.set_text("Manual downloads ...")
+        entries = steps.read_downloads(config.STEPS_FILE)
+        if not entries:
+            self.append_output("Manual downloads: list is empty - nothing to download.")
+            self.post_result["downloads"] = None
+            self._set_step_status(POST_STEP_DOWNLOADS, "skipped")
+            self.finish()
+            return
+
+        dialog = Gtk.MessageDialog(
+            transient_for=self, modal=True,
+            message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
+            text="Download the manually updatable programs now?",
+        )
+        dialog.format_secondary_text(
+            "Every entry of the manual download list is downloaded one by "
+            "one into the download folder: %s" % self.cfg.download_dir
+        )
+        dialog.add_button("Abort", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Go", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            self.post_result["downloads"] = None
+            self._set_step_status(POST_STEP_DOWNLOADS, "skipped")
+            self.finish()
+            return
+
+        target_dir = self.cfg.download_dir
+        try:
+            os.makedirs(target_dir, exist_ok=True)
+        except OSError as exc:
+            self.append_output("Could not create the download folder: %s" % exc)
+            self.post_result["downloads"] = {"ok": 0, "failed": len(entries)}
+            self._set_step_status(POST_STEP_DOWNLOADS, "failed")
+            self.finish()
+            return
+
+        import urllib.request
+
+        def work():
+            ok = 0
+            failed = 0
+            folders = set()
+            for index, (name, url) in enumerate(entries, start=1):
+                GLib.idle_add(self._post_progress,
+                              0.9 + 0.1 * index / len(entries),
+                              "Downloads: %d/%d" % (index, len(entries)))
+                filename = url.split("?")[0].split("/")[-1] or "download"
+                destination = os.path.join(target_dir, filename)
+                GLib.idle_add(self.append_output, "Downloading %s ..." % name)
+                error = ""
+                try:
+                    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(request, timeout=60) as response, open(destination, "wb") as out:
+                        while True:
+                            chunk = response.read(1024 * 512)
+                            if not chunk:
+                                break
+                            out.write(chunk)
+                    ok += 1
+                    folders.add(target_dir)
+                except Exception as exc:  # noqa: BLE001 - every failure is reported
+                    failed += 1
+                    error = str(exc)
+                GLib.idle_add(
+                    self.append_output,
+                    "Download %s: %s%s" % (name, "OK" if not error else "FAILED", (" - " + error) if error else ""),
+                )
+            GLib.idle_add(self._manual_downloads_done, ok, failed, folders)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _manual_downloads_done(self, ok, failed, folders):
+        """Called after the manual downloads finished: marks the phase,
+        offers to open the download folder and THEN closes the run with
+        the final report."""
+        self.post_result["downloads"] = {"ok": ok, "failed": failed}
+        self._set_step_status(
+            POST_STEP_DOWNLOADS, "failed" if not ok and failed else "ok")
+        self.append_output(
+            "Manual downloads: %d ok, %d failed." % (ok, failed)
+        )
+        if folders:
+            dialog = Gtk.MessageDialog(
+                transient_for=self, modal=True,
+                message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
+                text="Open the download folder now?",
+            )
+            dialog.add_button("No", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Yes", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+            response = dialog.run()
+            dialog.destroy()
+            if response == Gtk.ResponseType.OK:
+                for folder in sorted(folders):
+                    if not self._open_folder(folder):
+                        self.append_output("Could not open: %s" % folder)
+        self.finish()
+        return False
 
     def open_self_updaters(self):
         """Opens the configured self-updating programs one by one, each
-        one confirmed separately (see the "Own updater" tab)."""
+        one confirmed separately (see the "Own updater" tab). Returns
+        (opened, configured) so the phase report knows what happened."""
         entries = list(getattr(self.cfg, "self_updaters", []) or [])
         if not entries:
-            return
+            self.append_output("Self-updating programs: none configured.")
+            return 0, 0
         dialog = Gtk.MessageDialog(
             transient_for=self, modal=True,
             message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
@@ -974,7 +1232,8 @@ class LinuxUpdaterWindow(Gtk.Window):
         response = dialog.run()
         dialog.destroy()
         if response != Gtk.ResponseType.OK:
-            return
+            return 0, len(entries)
+        opened = 0
         for name, command in entries:
             one = Gtk.MessageDialog(
                 transient_for=self, modal=True,
@@ -1001,188 +1260,50 @@ class LinuxUpdaterWindow(Gtk.Window):
                 # desktop user's session, not with admin rights.
                 _run_on_desktop(argv)
                 self.append_output("Opened: %s" % name)
+                opened += 1
             except (OSError, ValueError) as exc:
                 self.append_output("Could not open %s: %s" % (name, exc))
+        return opened, len(entries)
 
-    def docker_maintenance(self):
-        """Stops ALL Docker containers before the self-updating / manually
-        updatable software is touched, updates every container image
-        (docker pull) and restarts exactly those containers that were
-        ACTIVE before. Docker not installed -> short note, nothing else
-        happens.
+    def _open_folder(self, path):
+        """Opens a folder in the DESKTOP USER's file manager.
 
-        NOTE (by design): "docker start" keeps a container's configuration
-        and its created image reference. When the containers are managed
-        with docker compose, the new image takes full effect at the next
-        "docker compose up -d" recreation; the GUI says so in the output.
-
-        FIXED (1.1.3): the docker commands run in a BACKGROUND thread -
-        "docker stop"/"docker pull" can take minutes, and running them
-        on the GUI thread froze the whole window right after the final
-        report was acknowledged."""
-        if not shutil.which("docker"):
-            self.append_output("Docker: not installed - no containers to handle.")
-            return
-
-        def out(text):
-            GLib.idle_add(self.append_output, text)
-
-        def docker(args):
-            return subprocess.run(["docker"] + list(args), capture_output=True,
-                                  text=True, timeout=900)
-
-        def work():
+        xdg-open alone proved unreliable on current KDE (it picks the
+        legacy kfmclient path or hangs inside kde-open - the "Open log
+        folder" button failed exactly because of that). The freedesktop
+        FileManager1 D-Bus interface opens the folder directly in the
+        running file manager (Dolphin, Nautilus, ...); gio and xdg-open
+        stay as fallbacks for desktops without that service. Everything
+        runs AS THE DESKTOP USER, never as root (a root file manager
+        refuses or fails without the user's session bus)."""
+        attempts = []
+        if shutil.which("dbus-send"):
+            attempts.append((["dbus-send", "--session", "--print-reply",
+                              "--dest=org.freedesktop.FileManager1",
+                              "/org/freedesktop/FileManager1",
+                              "org.freedesktop.FileManager1.ShowFolders",
+                              'array:string:"file://%s"' % urllib.parse.quote(path),
+                              'string:"'], True))
+        if shutil.which("gio"):
+            attempts.append((["gio", "open", path], False))
+        attempts.append((["xdg-open", path], False))
+        for argv, wait in attempts:
             try:
-                active = [n for n in docker(["ps", "--format", "{{.Names}}"]).stdout.split() if n]
-                if not active:
-                    out("Docker: no active containers - nothing to stop.")
-                else:
-                    out("Docker: stopping all active containers ...")
-                    for name in active:
-                        docker(["stop", name])
-                    out("Docker: stopped %d container(s)." % len(active))
-
-                # Update the images of ALL containers (stopped ones too).
-                names = [n for n in docker(["ps", "-a", "--format", "{{.Names}}"]).stdout.split() if n]
-                updated = 0
-                for name in names:
-                    image = docker(["inspect", "-f", "{{.Config.Image}}", name]).stdout.strip()
-                    if not image:
-                        continue
-                    result = docker(["pull", image])
-                    if result.returncode == 0:
-                        updated += 1
-                        out("Docker: image updated: %s" % image)
-                    else:
-                        out(
-                            "Docker: could not update image %s: %s"
-                            % (image, (result.stderr or result.stdout).strip()[:120])
-                        )
-                if names:
-                    out("Docker: %d of %d image(s) updated." % (updated, len(names)))
-
-                # Restart exactly the containers that were active before.
-                restarted = 0
-                for name in active:
-                    if docker(["start", name]).returncode == 0:
-                        restarted += 1
-                        out("Docker: restarted: %s" % name)
-                    else:
-                        out("Docker: could NOT restart: %s" % name)
-                if active:
-                    out(
-                        "Docker: %d of %d previously active container(s) restarted. "
-                        "(With docker compose the new image takes full effect at the "
-                        "next 'docker compose up -d' recreation.)"
-                        % (restarted, len(active))
-                    )
+                process = _run_on_desktop(argv)
+            except OSError as exc:
+                self.append_output("Could not open %s: %s" % (path, exc))
+                continue
+            if not wait:
+                # gio/xdg-open may keep running with the file manager:
+                # fire and forget, the start alone counts as success.
+                self.append_output("Opened: %s" % path)
+                return True
+            try:
+                if process.wait(timeout=20) == 0:
+                    self.append_output("Opened: %s" % path)
+                    return True
             except subprocess.TimeoutExpired:
-                out("Docker: a docker command did not answer for 15 minutes - "
-                    "the container maintenance was stopped.")
-            except OSError as exc:
-                out("Docker maintenance failed: %s" % exc)
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def download_manual_software(self):
-        """LAST step of the update flow: downloads the manually updatable
-        software titles one by one (the DOWNLOADS list from the steps
-        script), after the user confirmed the batch. Afterwards the user
-        is asked whether the download folder shall be opened."""
-        import os
-        import subprocess
-        import threading
-        import urllib.request
-
-        entries = steps.read_downloads(config.STEPS_FILE)
-        if not entries:
-            return
-
-        dialog = Gtk.MessageDialog(
-            transient_for=self, modal=True,
-            message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
-            text="Download the manually updatable programs now?",
-        )
-        dialog.format_secondary_text(
-            "Every entry of the manual download list is downloaded one by "
-            "one into the download folder: %s" % self.cfg.download_dir
-        )
-        dialog.add_button("Abort", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Go", Gtk.ResponseType.OK)
-        dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        response = dialog.run()
-        dialog.destroy()
-        if response != Gtk.ResponseType.OK:
-            return
-
-        target_dir = self.cfg.download_dir
-        try:
-            os.makedirs(target_dir, exist_ok=True)
-        except OSError as exc:
-            self.append_output("Could not create the download folder: %s" % exc)
-            return
-
-        def work():
-            ok = 0
-            failed = 0
-            folders = set()
-            for name, url in entries:
-                filename = url.split("?")[0].split("/")[-1] or "download"
-                destination = os.path.join(target_dir, filename)
-                GLib.idle_add(self.append_output, "Downloading %s ..." % name)
-                error = ""
-                try:
-                    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                    with urllib.request.urlopen(request, timeout=60) as response, open(destination, "wb") as out:
-                        while True:
-                            chunk = response.read(1024 * 512)
-                            if not chunk:
-                                break
-                            out.write(chunk)
-                    ok += 1
-                    folders.add(target_dir)
-                except Exception as exc:  # noqa: BLE001 - every failure is reported
-                    failed += 1
-                    error = str(exc)
-                GLib.idle_add(
-                    self.append_output,
-                    "Download %s: %s%s" % (name, "OK" if not error else "FAILED", (" - " + error) if error else ""),
-                )
-            GLib.idle_add(self.after_manual_downloads, ok, failed, folders)
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def after_manual_downloads(self, ok, failed, folders):
-        """Called after the manual downloads finished: offers to open the
-        download folder (or the download folders, should they ever
-        differ)."""
-        self.append_output(
-            "Manual downloads: %d ok, %d failed." % (ok, failed)
-        )
-        if not folders:
-            return
-        dialog = Gtk.MessageDialog(
-            transient_for=self, modal=True,
-            message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
-            text="Open the download folder now?",
-        )
-        if len(folders) > 1:
-            dialog.format_secondary_text("%d folders were used." % len(folders))
-        dialog.add_button("No", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Yes", Gtk.ResponseType.OK)
-        dialog.set_default_response(Gtk.ResponseType.OK)
-        response = dialog.run()
-        dialog.destroy()
-        if response != Gtk.ResponseType.OK:
-            return
-        for folder in sorted(folders):
-            try:
-                # As the DESKTOP user - a root file manager refuses to
-                # run (Dolphin warning) or fails without the user's bus.
-                _run_on_desktop(["xdg-open", folder])
-                self.append_output("Opened: %s" % folder)
-            except OSError as exc:
-                self.append_output("Could not open %s: %s" % (folder, exc))
+                continue
         return False
 
     def show_message(self, text, secondary="", kind=Gtk.MessageType.INFO):
@@ -1233,18 +1354,15 @@ class LinuxUpdaterWindow(Gtk.Window):
 
     def on_open_log(self, *_args):
         self.cfg.ensure_dirs()
-        # xdg-open runs AS THE DESKTOP USER: as root it would either
-        # fail silently (gvfs without the user's session bus) or start a
-        # file manager with admin rights (Dolphin refuses with a
-        # warning). show_uri_on_window had exactly that problem.
-        try:
-            _run_on_desktop(["xdg-open", config.LOG_DIR])
-            self.append_output("Opened log folder: %s" % config.LOG_DIR)
-        except OSError as exc:
-            self.show_message(
-                "Log folder could not be opened",
-                "%s\n\nPath: %s" % (exc, config.LOG_DIR),
-                Gtk.MessageType.WARNING)
+        # Opens the folder AS THE DESKTOP USER through the FileManager1
+        # interface (see _open_folder): as root, file managers refuse or
+        # fail without the user's session bus.
+        if self._open_folder(config.LOG_DIR):
+            return
+        self.show_message(
+            "Log folder could not be opened",
+            "No file manager answered the open request.\n\nPath: %s" % config.LOG_DIR,
+            Gtk.MessageType.WARNING)
 
 
 def main(cfg_path=None):
@@ -1258,7 +1376,7 @@ def main(cfg_path=None):
             print("available. Please run it with sudo or pkexec.")
             return 1
         return code
-    _adopt_desktop_session()
+    adopt_desktop_session()
     _apply_system_theme()
     try:
         window = LinuxUpdaterWindow(cfg_path)

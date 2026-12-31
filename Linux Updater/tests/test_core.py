@@ -236,3 +236,115 @@ class DownloadListTest(unittest.TestCase):
             self.assertEqual(steps.read_downloads(path), [])
         finally:
             os.unlink(path)
+
+
+class SessionEnvTests(unittest.TestCase):
+    """sessionenv (2026-12-31): the session adoption must work BEFORE
+    Gtk is imported - app.py calls it before importing the gui module."""
+
+    def test_parse_environ(self):
+        from linuxupdater import sessionenv
+        blob = b"XDG_CURRENT_DESKTOP=KDE\0KDE_FULL_SESSION=true\0EMPTY=\0KDE_SESSION_VERSION=6\0"
+        values = sessionenv._parse_environ(blob)
+        self.assertEqual(values["XDG_CURRENT_DESKTOP"], "KDE")
+        self.assertEqual(values["KDE_SESSION_VERSION"], "6")
+        self.assertNotIn("EMPTY", values)  # empty values are ignored
+
+    def test_session_vars_from_proc_filters_keys(self):
+        from linuxupdater import sessionenv
+        saved_listdir = sessionenv.os.listdir
+        saved_stat = sessionenv.os.stat
+
+        def fake_listdir(path):
+            if str(path) == "/proc":
+                return ["1", "2", "notapid"]
+            raise OSError("unexpected path")
+
+        def fake_stat(_path):
+            class Result:
+                st_uid = 1000
+            return Result()
+
+        def fake_open(_path, *_a, **_k):
+            import io
+            return io.BytesIO(
+                b"XDG_CURRENT_DESKTOP=KDE\0KDE_FULL_SESSION=true\0"
+                b"KDE_SESSION_VERSION=6\0PATH=/usr/bin\0HOME=/home/admin\0")
+
+        sessionenv.os.listdir = fake_listdir
+        sessionenv.os.stat = fake_stat
+        # The function uses the plain open() builtin, which resolves in
+        # the module globals first - so a module-level shim is enough.
+        sessionenv.__dict__["open"] = fake_open
+        try:
+            found = sessionenv.session_vars_from_proc(1000)
+        finally:
+            sessionenv.os.listdir = saved_listdir
+            sessionenv.os.stat = saved_stat
+            sessionenv.__dict__.pop("open", None)
+        self.assertEqual(found.get("XDG_CURRENT_DESKTOP"), "KDE")
+        self.assertEqual(found.get("KDE_SESSION_VERSION"), "6")
+        self.assertNotIn("PATH", found)   # not a session variable
+        self.assertNotIn("HOME", found)   # not a session variable
+
+    def test_adopt_desktop_session_sets_display_vars(self):
+        from linuxupdater import sessionenv
+        saved_env = {key: os.environ.get(key) for key in
+                     ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+                      "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP")}
+        saved_user = sessionenv.desktop_user
+        saved_vars = sessionenv.session_vars_from_proc
+        saved_isdir = sessionenv.os.path.isdir
+        saved_exists = sessionenv.os.path.exists
+        for key in saved_env:
+            os.environ.pop(key, None)
+        sessionenv.desktop_user = lambda: ("admin", 1000)
+        sessionenv.session_vars_from_proc = lambda uid: {
+            "XDG_CURRENT_DESKTOP": "KDE", "KDE_FULL_SESSION": "true",
+            "KDE_SESSION_VERSION": "6"}
+        sessionenv.os.path.isdir = lambda path: True
+        sessionenv.os.path.exists = lambda path: True
+        try:
+            sessionenv.adopt_desktop_session()
+            self.assertEqual(os.environ.get("XDG_RUNTIME_DIR"), "/run/user/1000")
+            self.assertTrue(os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").endswith("/run/user/1000/bus"))
+            self.assertEqual(os.environ.get("WAYLAND_DISPLAY"), "wayland-0")
+            self.assertEqual(os.environ.get("DISPLAY"), ":0")
+            self.assertEqual(os.environ.get("XDG_CURRENT_DESKTOP"), "KDE")
+            self.assertEqual(os.environ.get("KDE_SESSION_VERSION"), "6")
+        finally:
+            sessionenv.desktop_user = saved_user
+            sessionenv.session_vars_from_proc = saved_vars
+            sessionenv.os.path.isdir = saved_isdir
+            sessionenv.os.path.exists = saved_exists
+            for key, value in saved_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_adopt_keeps_existing_values(self):
+        from linuxupdater import sessionenv
+        saved_env = {key: os.environ.get(key) for key in
+                     ("XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "DISPLAY")}
+        saved_user = sessionenv.desktop_user
+        saved_vars = sessionenv.session_vars_from_proc
+        saved_isdir = sessionenv.os.path.isdir
+        sessionenv.desktop_user = lambda: ("admin", 1000)
+        sessionenv.session_vars_from_proc = lambda uid: {}
+        sessionenv.os.path.isdir = lambda path: True
+        os.environ["XDG_RUNTIME_DIR"] = "/custom/runtime"
+        os.environ["WAYLAND_DISPLAY"] = "wayland-7"
+        try:
+            sessionenv.adopt_desktop_session()
+            self.assertEqual(os.environ.get("XDG_RUNTIME_DIR"), "/custom/runtime")
+            self.assertEqual(os.environ.get("WAYLAND_DISPLAY"), "wayland-7")
+        finally:
+            sessionenv.desktop_user = saved_user
+            sessionenv.session_vars_from_proc = saved_vars
+            sessionenv.os.path.isdir = saved_isdir
+            for key, value in saved_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value

@@ -199,6 +199,13 @@ def main(argv=None):
         if not config.require_root():
             print("Linux Updater needs root permissions. Please run with sudo or pkexec.")
             return 1
+        # The session environment MUST be restored BEFORE the gui module
+        # is imported: GTK opens its display connection at import time,
+        # and after pkexec (stripped environment) every later attempt
+        # comes too late - the window could never open from the
+        # application menu entry (fixed 2026-12-31, user report).
+        from .sessionenv import adopt_desktop_session
+        adopt_desktop_session()
         try:
             from . import gui
         except ImportError:
@@ -361,6 +368,9 @@ def main(argv=None):
 
     if args.command is None:
         if (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and config.require_root():
+            # Same as above: adopt the session BEFORE importing GTK.
+            from .sessionenv import adopt_desktop_session
+            adopt_desktop_session()
             try:
                 from . import gui
                 return gui.main(args.config)

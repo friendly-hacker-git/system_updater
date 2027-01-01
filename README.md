@@ -10,7 +10,7 @@ Store scan). Both interfaces can run on a schedule.
 | Subproject | Status | Version |
 | --- | --- | --- |
 | Linux Updater | Beta | 1.1.5 |
-| Windows Updater | Early Alpha | 1.2.0 |
+| Windows Updater | Early Alpha | 1.2.1 |
 
 ---
 
@@ -41,21 +41,21 @@ I bet that 99% of you all out there don't update their systems correctly!
 
 Most of you might just update their system packages with
 "sudo apt update && sudo apt upgrade -y". Some might also update their
-flatpaks with "flatpak update -y" and maybe al,so with "sudo snap refresh"
+flatpaks with "flatpak update -y" and maybe also with "sudo snap refresh"
 with the help of their system updaters. But who of you really does do these
 commands by hand? Do you REALLY update it all?
 
 Who of you thinks about their docker containers or their containers of distro box?
 Who of you updates the appimages on your systems or uses an appimage updater?
-Who of you really knows what programms are installed via a repository and what
+Who of you really knows what programs are installed via a repository and what
 software is needed to be updated manually by downloading a new software package
 from a website?
 
 
-Let's be true to each other: Doing updates can meanhard work and a lot of thinking
-like going to unifersity and when you finished you can start again at the very
+Let's be true to each other: Doing updates can mean hard work and a lot of thinking
+like going to university and when you finished you can start again at the very
 beginning where you started.
-In todays world late updates can mean the dead of your system and full system
+In today's world late updates can mean the dead of your system and full system
 vulnerability. Do you really want that?
 
 
@@ -64,14 +64,14 @@ But today is your lucky day!
 This small but very powerful tool does it all for you completely automatically!
 It gives you  all the info you need and updates most of your software automatically
 and if you want even at scheduled times!
-It doesn't force you like windows does but it helps you where ever it can.
+It doesn't force you like Windows does but it helps you wherever it can.
 
 
-Keep your home PC your home server or your business server safe and allways up to date
+Keep your home PC your home server or your business server safe and always up to date
 with ease and safe a lot of time.
 
 
-You found a missing feasture or a bug?
+You found a missing feature or a bug?
 Simply fix it and commit your code or report it!
 
 
@@ -428,31 +428,31 @@ Windows and updates?
 Oh no! Screw you! He said "updates"! Oh boy!
 
 
-But really! Doing updates on windows is so hard!
+But really! Doing updates on Windows is so hard!
 All those software that needs to be downloaded again and again.
-Then the windows store and the system updates and all that time! Oh no!
+Then the Windows store and the system updates and all that time! Oh no!
 
 Ok guys! Worry no longer!
 This small but very powerful tool does it all for you completely automatically!
 It gives you  all the info you need and updates most of your software automatically
 and if you want even at scheduled times!
-It doesn't force you like windows does it by default but it helps you where ever it can.
+It doesn't force you like Windows does it by default but it helps you wherever it can.
 
 
-This tool will install you chocolately that brings you all the software (ok, most of it)
+This tool will install Chocolatey that brings you all the software (ok, most of it)
 that you ever needed all day long so you can switch the software you need to download
-allways over and over again over to chocolately and update it with a single button (or
+always over and over again over to Chocolatey and update it with a single button (or
 with this program). It will check the software that is on winget and update it from there,
-it will do all your windows store updates and your windows updates all at once.
+it will do all your Windows Store updates and your Windows updates all at once.
 
 One button, all updates, more free time!
 
 
 
-But what software do I have and where did i get it?
-From the windoiws store?
-Allready from chocolately?
-Is it on winget allready?
+But what software do I have and where did I get it?
+From the Windows Store?
+Already from Chocolatey?
+Is it on winget already?
 
 Don't worry! This program will tell you!
 
@@ -460,7 +460,7 @@ Don't worry! This program will tell you!
 
 
 
-You found a missing feasture or a bug?
+You found a missing feature or a bug?
 Simply fix it and commit your code or report it!
 
 

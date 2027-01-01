@@ -23,21 +23,21 @@ I bet that 99% of you all out there don't update their systems correctly!
 
 Most of you might just update their system packages with
 "sudo apt update && sudo apt upgrade -y". Some might also update their
-flatpaks with "flatpak update -y" and maybe al,so with "sudo snap refresh"
+flatpaks with "flatpak update -y" and maybe also with "sudo snap refresh"
 with the help of their system updaters. But who of you really does do these
 commands by hand? Do you REALLY update it all?
 
 Who of you thinks about their docker containers or their containers of distro box?
 Who of you updates the appimages on your systems or uses an appimage updater?
-Who of you really knows what programms are installed via a repository and what
+Who of you really knows what programs are installed via a repository and what
 software is needed to be updated manually by downloading a new software package
 from a website?
 
 
-Let's be true to each other: Doing updates can meanhard work and a lot of thinking
-like going to unifersity and when you finished you can start again at the very
+Let's be true to each other: Doing updates can mean hard work and a lot of thinking
+like going to university and when you finished you can start again at the very
 beginning where you started.
-In todays world late updates can mean the dead of your system and full system
+In today's world late updates can mean the dead of your system and full system
 vulnerability. Do you really want that?
 
 
@@ -46,14 +46,14 @@ But today is your lucky day!
 This small but very powerful tool does it all for you completely automatically!
 It gives you  all the info you need and updates most of your software automatically
 and if you want even at scheduled times!
-It doesn't force you like windows does but it helps you where ever it can.
+It doesn't force you like Windows does but it helps you wherever it can.
 
 
-Keep your home PC your home server or your business server safe and allways up to date
+Keep your home PC your home server or your business server safe and always up to date
 with ease and safe a lot of time.
 
 
-You found a missing feasture or a bug?
+You found a missing feature or a bug?
 Simply fix it and commit your code or report it!
 
 
